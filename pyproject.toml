@@ -4,7 +4,17 @@ version = "0.1.0"
 description = "Root-cause analysis and pre-flight checks for LLM benchmark runs."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "google-cloud-pubsub>=2.44.1",
+    "psycopg[binary]>=3.3.10",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
+]
+
+[project.scripts]
+runmortem = "runmortem.cli:main"
 
 [dependency-groups]
 dev = [
@@ -44,7 +54,12 @@ ignore = []
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "migrations"]
+
+[[tool.mypy.overrides]]
+# The Pub/Sub client ships no type hints for its generated surface.
+module = ["google.cloud.pubsub_v1.*"]
+follow_untyped_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

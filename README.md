@@ -25,8 +25,14 @@ Windows). Everything runs locally; no cloud account or paid service is needed.
 ```bash
 uv sync                      # create .venv with runtime and dev dependencies
 uv run pre-commit install    # lint, format, type-check and secret-scan on every commit
-uv run pytest                # tests
+docker compose up -d --wait  # Postgres and the Pub/Sub emulator
+uv run runmortem setup       # apply migrations, create topic and subscription
+uv run pytest                # unit and integration tests
+uv run runmortem publish examples/run-sample   # publish a sample run.completed event
 ```
+
+The Pub/Sub emulator keeps state in memory. After `docker compose restart pubsub`, run
+`uv run runmortem setup` again.
 
 Configuration lives in `.env` (git-ignored); start from `.env.example`.
 

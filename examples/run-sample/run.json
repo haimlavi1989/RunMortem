@@ -1,0 +1,26 @@
+{
+  "status": "succeeded",
+  "finished_at": "2026-12-13T10:00:00Z",
+  "error_message": null,
+  "config": {
+    "model": "qwen2.5:0.5b",
+    "backend": "ollama",
+    "backend_version": "example",
+    "hardware": "cpu",
+    "max_concurrency": 1,
+    "prompt_tokens": 128,
+    "output_tokens": 64,
+    "max_requests": 10
+  },
+  "metrics": {
+    "requests_completed": 10,
+    "requests_failed": 0,
+    "ttft_ms_p50": 121.4,
+    "ttft_ms_p95": 183.0,
+    "itl_ms_p50": 22.1,
+    "itl_ms_p95": 30.7,
+    "request_latency_ms_p50": 1520.3,
+    "request_latency_ms_p95": 1710.8,
+    "output_tokens_per_s": 41.9
+  }
+}

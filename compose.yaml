@@ -1,0 +1,40 @@
+# Local infrastructure for RunMortem. Start with: docker compose up -d --wait
+name: runmortem
+
+services:
+  postgres:
+    # Postgres 16 with the pgvector extension, used from week 2 for similar-incident search.
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: runmortem
+      POSTGRES_PASSWORD: runmortem  # local-only credential, never used outside this compose
+      POSTGRES_DB: runmortem
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U runmortem -d runmortem"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  pubsub:
+    # Official Google Cloud CLI image with emulators. Pinned so the emulator does not change
+    # under us between runs. State is in memory: restarting it drops topics and messages,
+    # so run `uv run runmortem setup` again afterwards.
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:595.0.0-emulators
+    command: >
+      gcloud beta emulators pubsub start
+      --host-port=0.0.0.0:8085
+      --project=runmortem-local
+    ports:
+      - "8085:8085"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8085 > /dev/null"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

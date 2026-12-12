@@ -22,6 +22,7 @@ kaggle.json
 # Local run artifacts (benchmark results and server logs)
 runs/
 *.log
+!examples/**/*.log
 
 # Editors and OS
 .vscode/
