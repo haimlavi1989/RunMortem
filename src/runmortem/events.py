@@ -131,7 +131,7 @@ class RunCompleted(_Strict):
         return self
 
     def to_message(self) -> tuple[bytes, dict[str, str]]:
-        """Body and attributes for Pub/Sub. Routing data goes in attributes (see ADR 0005)."""
+        """Body and attributes for Pub/Sub. Routing data goes in attributes (see ADR 0006)."""
         body = self.model_dump_json().encode("utf-8")
         attributes = {
             "event_type": self.event_type,
