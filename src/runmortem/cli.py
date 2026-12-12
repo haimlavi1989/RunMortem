@@ -5,7 +5,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from runmortem import db, pubsub
+from runmortem import db, logs, pubsub, worker
 from runmortem.run_dir import load_event
 from runmortem.settings import get_settings
 
@@ -29,6 +29,11 @@ def _publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _worker(_: argparse.Namespace) -> int:
+    worker.run_until_signalled(get_settings())
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="runmortem")
     commands = parser.add_subparsers(required=True)
@@ -40,7 +45,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     publish.add_argument("run_dir", type=Path, help="directory with run.json and artifacts")
     publish.set_defaults(handler=_publish)
 
+    work = commands.add_parser("worker", help="consume run.completed and store runs (Ctrl+C stops)")
+    work.set_defaults(handler=_worker)
+
     args = parser.parse_args(argv)
+    logs.configure()
     handler = args.handler
     result: int = handler(args)
     return result
