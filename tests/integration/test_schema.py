@@ -1,7 +1,8 @@
 """The canonical-attempt rule, checked in SQL against real Postgres.
 
-Needs `docker compose up -d --wait` and `runmortem setup` (CI does both). Each test runs in a
-transaction that is rolled back, so tests leave no rows behind.
+Needs `docker compose up -d --wait` and `runmortem setup` (CI does both). Each test empties the
+tables inside its own transaction and rolls back at the end, so it sees only its own rows and
+leaves other tests' rows as they were.
 """
 
 from collections.abc import Iterator
@@ -24,6 +25,7 @@ T1 = datetime(2026, 12, 13, 11, 0, tzinfo=UTC)
 @pytest.fixture
 def conn() -> Iterator[psycopg.Connection]:
     with psycopg.connect(Settings().database_url) as connection:
+        connection.execute("TRUNCATE processed_messages, run_attempts, run_metrics")
         yield connection
         connection.rollback()
 
