@@ -6,7 +6,15 @@ from datetime import UTC, datetime
 from typing import Any
 
 # Fields passed with `extra=` that are copied into the JSON line.
-CONTEXT_FIELDS = ("event_id", "run_id", "message_id", "outcome", "delivery_attempt")
+CONTEXT_FIELDS = (
+    "event_id",
+    "run_id",
+    "attempt_id",
+    "attempt",
+    "message_id",
+    "outcome",
+    "delivery_attempt",
+)
 
 
 class JsonFormatter(logging.Formatter):
