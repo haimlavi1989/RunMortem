@@ -41,7 +41,7 @@ def _wait_for(predicate: object, timeout: float = 20) -> None:
     raise AssertionError("condition not met in time")
 
 
-def test_duplicate_publishes_end_as_one_row_per_run(
+def test_duplicate_publishes_end_as_one_attempt_per_run(
     running_worker: Settings, conn: psycopg.Connection
 ) -> None:
     run_a = factories.run_completed()
@@ -50,8 +50,8 @@ def test_duplicate_publishes_end_as_one_row_per_run(
     for event in (run_a, run_a, run_b, run_a, run_b):
         pubsub.publish_run_completed(running_worker, event)
 
-    _wait_for(lambda: count(conn, "runs") == 2)
+    _wait_for(lambda: count(conn, "run_attempts") == 2)
     time.sleep(1)  # give stray duplicates time to arrive; they must not add rows
-    assert count(conn, "runs") == 2
+    assert count(conn, "run_attempts") == 2
     assert count(conn, "processed_messages") == 2
     assert count(conn, "run_metrics") == 2

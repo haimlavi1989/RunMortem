@@ -18,7 +18,7 @@ def migrated_settings() -> Settings:
 def conn(migrated_settings: Settings) -> Iterator[psycopg.Connection]:
     """A connection to a database with empty tables, so counts in a test are exact."""
     with psycopg.connect(migrated_settings.database_url, autocommit=True) as connection:
-        connection.execute("TRUNCATE processed_messages, runs, run_metrics")
+        connection.execute("TRUNCATE processed_messages, run_attempts, run_metrics")
         yield connection
 
 

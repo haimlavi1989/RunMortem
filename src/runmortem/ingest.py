@@ -1,7 +1,7 @@
 """Idempotent ingestion of `run.completed` events (ADR 0002).
 
 `apply_event` is the whole correctness story and knows nothing about Pub/Sub:
-one transaction writes the dedupe ledger row and the run, or nothing at all.
+one transaction writes the dedupe ledger row and the attempt, or nothing at all.
 `handle_message` adds the broker rule: ack only after the commit succeeded.
 """
 
@@ -25,7 +25,10 @@ class Outcome(enum.StrEnum):
 
 
 def apply_event(conn: Connection, event: RunCompleted, message_id: str) -> Outcome:
-    """Store the run once. Safe to call any number of times with the same event.
+    """Store the attempt once. Safe to call any number of times with the same event.
+
+    A re-executed run arrives as a different attempt with its own event_id, so it is stored
+    as a second row; which attempt counts is the canonical_runs view's job, not this one's.
 
     The ledger insert comes first. If another transaction is inserting the same event_id at
     the same moment, Postgres makes this one wait on the primary key until the other commits
@@ -43,21 +46,28 @@ def apply_event(conn: Connection, event: RunCompleted, message_id: str) -> Outco
         ).fetchone()
         if claimed is None:
             return Outcome.DUPLICATE
-        _insert_run(conn, event)
+        _insert_attempt(conn, event)
         _insert_metrics(conn, event)
     return Outcome.APPLIED
 
 
-def _insert_run(conn: Connection, event: RunCompleted) -> None:
+def _insert_attempt(conn: Connection, event: RunCompleted) -> None:
     cfg = event.config
     conn.execute(
         """
-        INSERT INTO runs (run_id, status, occurred_at, model, backend, hardware, config,
-                          error_message, results_sha256, logs_sha256, results_uri)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO run_attempts (attempt_id, run_id, sweep_id, cell_key, repeat_index,
+                                  attempt, status, occurred_at, model, backend, hardware,
+                                  config, error_message, results_sha256, logs_sha256,
+                                  results_uri)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
+            event.attempt_id,
             event.run_id,
+            event.sweep_id,
+            event.cell_key,
+            event.repeat_index,
+            event.attempt,
             event.status,
             event.occurred_at,
             cfg.model,
@@ -76,14 +86,14 @@ def _insert_metrics(conn: Connection, event: RunCompleted) -> None:
     m = event.metrics
     conn.execute(
         """
-        INSERT INTO run_metrics (run_id, requests_completed, requests_failed,
+        INSERT INTO run_metrics (attempt_id, requests_completed, requests_failed,
                                  ttft_ms_p50, ttft_ms_p95, itl_ms_p50, itl_ms_p95,
                                  request_latency_ms_p50, request_latency_ms_p95,
                                  output_tokens_per_s)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
-            event.run_id,
+            event.attempt_id,
             m.requests_completed,
             m.requests_failed,
             m.ttft_ms_p50,
@@ -109,13 +119,18 @@ def handle_message(pool: ConnectionPool, message: Message) -> None:
         message.nack()
         return
 
-    context |= {"event_id": event.event_id, "run_id": event.run_id}
+    context |= {
+        "event_id": event.event_id,
+        "run_id": event.run_id,
+        "attempt_id": event.attempt_id,
+        "attempt": event.attempt,
+    }
     try:
         with pool.connection() as conn:
             outcome = apply_event(conn, event, message.message_id)
     except Exception:
         # Nothing was committed (the transaction rolled back), so redelivery is safe.
-        log.exception("failed to store run, will be redelivered", extra=context)
+        log.exception("failed to store attempt, will be redelivered", extra=context)
         message.nack()
         return
 
