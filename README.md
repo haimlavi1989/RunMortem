@@ -17,6 +17,20 @@ faults injected with a known root cause.
 - [Architecture decision records](docs/adr/README.md): each decision with its drivers from the
   requirements, the alternatives, and the point at which the decision would flip.
 
+## Try it
+
+With [uv](https://docs.astral.sh/uv/) and Docker running:
+
+```bash
+uv run runmortem demo
+```
+
+This starts Postgres and the Pub/Sub emulator, starts GuideLLM's mock server and an ingest
+worker, runs a two-cell benchmark sweep, publishes each run as an event, and prints the runs
+once they are stored in Postgres. It needs no model and no GPU. To benchmark a real small
+model on CPU instead, run `uv run runmortem demo --ollama qwen2.5:0.5b` (the first run
+downloads the model).
+
 ## Development
 
 Requirements: [uv](https://docs.astral.sh/uv/) and Docker (Docker Desktop with WSL2 on

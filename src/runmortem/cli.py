@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from runmortem import bench, db, logs, pubsub, worker
+from runmortem import bench, db, demo, logs, pubsub, worker
 from runmortem.run_dir import load_event
 from runmortem.settings import get_settings
 
@@ -78,6 +78,11 @@ def _concurrencies(value: str) -> list[int]:
     return levels
 
 
+def _demo(args: argparse.Namespace) -> int:
+    demo.run_demo(get_settings(), out_root=args.out, ollama_model=args.ollama)
+    return 0
+
+
 def _worker(_: argparse.Namespace) -> int:
     worker.run_until_signalled(get_settings())
     return 0
@@ -110,6 +115,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     b.add_argument("--server-log", type=Path, help="growing server log to slice per run")
     b.add_argument("--no-publish", action="store_true", help="only write run directories")
     b.set_defaults(handler=_bench)
+
+    d = commands.add_parser(
+        "demo", help="start services, run a short sweep, show the stored runs (one command)"
+    )
+    d.add_argument("--ollama", metavar="MODEL", help="benchmark a real model, e.g. qwen2.5:0.5b")
+    d.add_argument("--out", type=Path, default=Path("runs"))
+    d.set_defaults(handler=_demo)
 
     work = commands.add_parser("worker", help="consume run.completed and store runs (Ctrl+C stops)")
     work.set_defaults(handler=_worker)

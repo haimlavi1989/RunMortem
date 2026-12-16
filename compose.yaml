@@ -37,5 +37,21 @@ services:
       timeout: 3s
       retries: 30
 
+  ollama:
+    # Only for `runmortem demo --ollama MODEL`; not started by a plain `docker compose up`.
+    # CPU is enough for a small model. Pinned so results stay comparable between runs.
+    image: ollama/ollama:0.40.22
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
 volumes:
   pgdata:
+  ollama:
