@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     # expected processing time, or healthy messages get redelivered while still in progress.
     ingest_ack_deadline_s: int = 60
 
+    # How to start GuideLLM. Pinned and run through uvx so its dependencies stay out of
+    # this project's lock file. Point it at a local install if you have one.
+    guidellm_command: str = "uvx --from guidellm==0.9.0 guidellm"
+    # Upper bound for one benchmark run; a hung server must not hang the sweep.
+    bench_timeout_s: float = 1800
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

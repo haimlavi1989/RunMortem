@@ -31,6 +31,25 @@ uv run pytest                # unit and integration tests
 uv run runmortem publish examples/run-sample   # publish a sample run.completed event
 ```
 
+### A short benchmark sweep
+
+`runmortem bench` runs [GuideLLM](https://github.com/vllm-project/guidellm) against any
+OpenAI-compatible server, writes one run directory per attempt under `runs/`, and publishes
+each run as it finishes. With `runmortem worker` running in another terminal, every run
+ends up as a row in Postgres. No model is needed to try it: GuideLLM ships a mock server.
+
+```bash
+uvx --from guidellm==0.9.0 guidellm mock-server --port 8011 --model mock-model > mock.log 2>&1 &
+uv run runmortem worker &
+uv run runmortem bench --target http://127.0.0.1:8011 --model mock-model --backend mock \
+  --backend-version 0.9.0 --concurrency 1,2 --max-requests 3 --server-log mock.log
+```
+
+Re-running with the same `--sweep-id` resumes the sweep: each cell runs again as attempt 2
+of the same run, and only the newest attempt counts (design doc, section 4). GuideLLM runs
+through `uvx`, pinned, so its dependencies stay out of this project; set
+`GUIDELLM_COMMAND` in `.env` to use another install.
+
 The Pub/Sub emulator keeps state in memory. After `docker compose restart pubsub`, run
 `uv run runmortem setup` again.
 

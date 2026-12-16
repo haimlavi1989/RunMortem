@@ -43,7 +43,7 @@ class RunConfig(_Strict):
     """What was benchmarked and how. Anything that can change the numbers belongs here."""
 
     model: str
-    backend: Literal["ollama", "vllm"]
+    backend: Literal["ollama", "vllm", "mock"]
     backend_version: str
     hardware: str = Field(description="e.g. 'cpu', '1x T4', '2x T4'")
     max_concurrency: int = Field(ge=1)
