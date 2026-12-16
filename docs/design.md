@@ -203,8 +203,8 @@ attributes, so a consumer can filter or start a span without parsing the body.
   "schema_version": 1,
   "event_type": "run.completed",
   "event_id": "sha256 hex of event_type + attempt_id",
-  "run_id": "sha256 hex of sweep_id + cell_key + repeat_index",
-  "attempt_id": "sha256 hex of the canonical config + results digest + logs digest",
+  "run_id": "sha256 hex of [sweep_id, cell_key, repeat_index]",
+  "attempt_id": "sha256 hex of run_id + attempt + results digest + logs digest",
   "sweep_id": "id from the sweep plan",
   "cell_key": "sha256 hex of the canonical config",
   "repeat_index": 0,
@@ -228,7 +228,7 @@ questions need two ids:
 - **Which planned run is this?** `run_id` comes from the sweep plan: the sweep, the cell
   (the canonical config) and the repeat index. A worker that dies and re-executes the cell
   produces new results but the same `run_id`, with `attempt` increased.
-- **Have I already stored this upload?** `attempt_id` hashes the config and the artifact
+- **Have I already stored this upload?** `attempt_id` hashes the run, the attempt number and the artifact
   digests. A re-upload of the same files, a publisher retry or a broker redelivery has the
   same `attempt_id` and the same `event_id`, so the ledger drops it. The broker's
   `message_id` cannot do this, because it is new on every publish.
@@ -241,16 +241,14 @@ the attempt number, never by arrival. If two attempts carry the same number (a w
 its state), the later `occurred_at` wins, then the higher `attempt_id`. The sweep runner
 owns the attempt counter and persists it with the sweep state before starting a cell.
 
-Details in [ADR 0002](adr/0002-content-hash-ids-and-idempotent-consumer.md). PR 2's event
-schema still has the earlier single content-hash `run_id`; it is updated to this shape once
-the transport decision is made.
+Details in [ADR 0002](adr/0002-content-hash-ids-and-idempotent-consumer.md).
 
 ## 5. Data model (week 1)
 
 | Table | Key | Purpose |
 |---|---|---|
 | `processed_messages` | `event_id` | Dedupe ledger: one row per event whose effect was committed, with `message_id` and `processed_at` for debugging |
-| `run_attempts` | `attempt_id` | One row per stored attempt: `run_id`, `sweep_id`, `cell_key`, `repeat_index`, `attempt`, status, config (JSONB), artifact digests and location, timestamps. Unique on (`run_id`, `attempt`, `attempt_id`) |
+| `run_attempts` | `attempt_id` | One row per stored attempt: `run_id`, `sweep_id`, `cell_key`, `repeat_index`, `attempt`, status, config (JSONB), artifact digests and location, timestamps. Never updated or deleted |
 | `run_metrics` | `attempt_id` | Normalized numbers for queries and baselines |
 | `canonical_runs` (view) | `run_id` | The canonical attempt per run, as defined in section 4; the only input to baselines |
 

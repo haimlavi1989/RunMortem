@@ -5,6 +5,8 @@ from typing import Any
 
 from runmortem.events import Artifacts, RunCompleted, RunConfig, RunMetrics, sha256_hex
 
+FINISHED_AT = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
+
 
 def config(**overrides: Any) -> RunConfig:
     values: dict[str, Any] = {
@@ -34,10 +36,20 @@ def metrics(**overrides: Any) -> RunMetrics:
 
 
 def run_completed(
-    *, results: bytes = b'{"ok": true}', logs: bytes = b"server started\n", **cfg: Any
+    *,
+    sweep_id: str = "sweep-1",
+    repeat_index: int = 0,
+    attempt: int = 1,
+    occurred_at: datetime = FINISHED_AT,
+    results: bytes = b'{"ok": true}',
+    logs: bytes = b"server started\n",
+    **cfg: Any,
 ) -> RunCompleted:
     return RunCompleted.build(
-        occurred_at=datetime(2026, 12, 13, 10, 0, tzinfo=UTC),
+        sweep_id=sweep_id,
+        repeat_index=repeat_index,
+        attempt=attempt,
+        occurred_at=occurred_at,
         status="succeeded",
         config=config(**cfg),
         metrics=metrics(),

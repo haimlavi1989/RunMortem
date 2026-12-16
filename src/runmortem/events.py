@@ -1,6 +1,10 @@
-"""The `run.completed` event (schema v1) and its content-derived ids.
+"""The `run.completed` event (schema v1) and its ids.
 
-See docs/design.md section 4 and docs/adr/0002-content-hash-ids-and-idempotent-consumer.md.
+Two ids answer two questions (docs/design.md section 4, ADR 0002):
+
+- `run_id`: which planned run is this? From the sweep plan, so a re-executed cell keeps it.
+- `attempt_id`: have I stored this upload already? From the run and its artifacts, so a
+  re-upload, a publisher retry or a broker redelivery keeps it.
 """
 
 import hashlib
@@ -14,6 +18,7 @@ SCHEMA_VERSION: Literal[1] = 1
 RUN_COMPLETED: Literal["run.completed"] = "run.completed"
 
 Sha256Hex = Field(pattern=r"^[0-9a-f]{64}$")
+SweepId = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 def canonical_json(value: Any) -> str:
@@ -67,19 +72,32 @@ class Artifacts(_Strict):
     results_uri: str
 
 
-def compute_run_id(config: RunConfig, results_sha256: str, logs_sha256: str) -> str:
-    """Identity of a run: what was run plus what it produced.
+def compute_cell_key(config: RunConfig) -> str:
+    """The cell of a sweep: everything that was benchmarked and how."""
+    return sha256_hex(canonical_json(config.model_dump(mode="json")).encode("utf-8"))
 
-    Deliberately excludes timestamps and anything about publishing, so the same run gets the
-    same id no matter when or how many times it is published. The two digests are fixed-length
-    hex, so plain concatenation after the JSON cannot be ambiguous.
+
+def compute_run_id(sweep_id: str, cell_key: str, repeat_index: int) -> str:
+    """Which planned run this is: the same for every attempt at it.
+
+    Hashing a JSON array keeps the parts unambiguous whatever characters they hold.
     """
-    payload = canonical_json(config.model_dump(mode="json")) + results_sha256 + logs_sha256
+    return sha256_hex(canonical_json([sweep_id, cell_key, repeat_index]).encode("utf-8"))
+
+
+def compute_attempt_id(run_id: str, attempt: int, results_sha256: str, logs_sha256: str) -> str:
+    """One stored upload of one attempt.
+
+    Deliberately excludes timestamps and anything about publishing, so re-uploading the same
+    files gives the same id. `run_id` is included so two repeats whose artifacts happen to be
+    byte-identical (a deterministic mock server) stay two attempts of two runs, not one.
+    """
+    payload = canonical_json([run_id, attempt, results_sha256, logs_sha256])
     return sha256_hex(payload.encode("utf-8"))
 
 
-def compute_event_id(event_type: str, run_id: str) -> str:
-    return sha256_hex(f"{event_type}:{run_id}".encode())
+def compute_event_id(event_type: str, attempt_id: str) -> str:
+    return sha256_hex(f"{event_type}:{attempt_id}".encode())
 
 
 class RunCompleted(_Strict):
@@ -87,6 +105,11 @@ class RunCompleted(_Strict):
     event_type: Literal["run.completed"] = "run.completed"
     event_id: str = Sha256Hex
     run_id: str = Sha256Hex
+    attempt_id: str = Sha256Hex
+    sweep_id: str = SweepId
+    cell_key: str = Sha256Hex
+    repeat_index: int = Field(ge=0)
+    attempt: int = Field(ge=1)
     occurred_at: AwareDatetime
     status: Literal["succeeded", "failed"]
     error_message: str | None = None
@@ -98,6 +121,9 @@ class RunCompleted(_Strict):
     def build(
         cls,
         *,
+        sweep_id: str,
+        repeat_index: int,
+        attempt: int,
         occurred_at: datetime,
         status: Literal["succeeded", "failed"],
         config: RunConfig,
@@ -105,10 +131,19 @@ class RunCompleted(_Strict):
         artifacts: Artifacts,
         error_message: str | None = None,
     ) -> Self:
-        run_id = compute_run_id(config, artifacts.results_sha256, artifacts.logs_sha256)
+        cell_key = compute_cell_key(config)
+        run_id = compute_run_id(sweep_id, cell_key, repeat_index)
+        attempt_id = compute_attempt_id(
+            run_id, attempt, artifacts.results_sha256, artifacts.logs_sha256
+        )
         return cls(
-            event_id=compute_event_id(RUN_COMPLETED, run_id),
+            event_id=compute_event_id(RUN_COMPLETED, attempt_id),
             run_id=run_id,
+            attempt_id=attempt_id,
+            sweep_id=sweep_id,
+            cell_key=cell_key,
+            repeat_index=repeat_index,
+            attempt=attempt,
             occurred_at=occurred_at,
             status=status,
             error_message=error_message,
@@ -119,15 +154,19 @@ class RunCompleted(_Strict):
 
     @model_validator(mode="after")
     def _ids_match_content(self) -> Self:
-        # A consumer must not trust ids it cannot reproduce: a wrong run_id would either
-        # merge two different runs or split one run in two.
-        expected_run = compute_run_id(
-            self.config, self.artifacts.results_sha256, self.artifacts.logs_sha256
+        # A consumer must not trust ids it cannot reproduce: a wrong id would either merge two
+        # different runs or split one run in two.
+        if self.cell_key != compute_cell_key(self.config):
+            raise ValueError("cell_key does not match config")
+        if self.run_id != compute_run_id(self.sweep_id, self.cell_key, self.repeat_index):
+            raise ValueError("run_id does not match sweep_id, cell_key and repeat_index")
+        expected_attempt = compute_attempt_id(
+            self.run_id, self.attempt, self.artifacts.results_sha256, self.artifacts.logs_sha256
         )
-        if self.run_id != expected_run:
-            raise ValueError("run_id does not match config and artifact digests")
-        if self.event_id != compute_event_id(self.event_type, self.run_id):
-            raise ValueError("event_id does not match event_type and run_id")
+        if self.attempt_id != expected_attempt:
+            raise ValueError("attempt_id does not match run, attempt and artifact digests")
+        if self.event_id != compute_event_id(self.event_type, self.attempt_id):
+            raise ValueError("event_id does not match event_type and attempt_id")
         return self
 
     def to_message(self) -> tuple[bytes, dict[str, str]]:

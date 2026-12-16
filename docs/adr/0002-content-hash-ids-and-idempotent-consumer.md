@@ -44,11 +44,14 @@ And for where to record that an event was applied:
 
 ## Decision
 
-1. `run_id = sha256(sweep_id + cell_key + repeat_index)`, where `cell_key` is the hash of the
-   canonical config. It names the planned run.
-2. `attempt_id = sha256(canonical_json(config) + results_sha256 + logs_sha256)`. Canonical
-   JSON has sorted keys, no insignificant whitespace, UTF-8. Timestamps are excluded on
-   purpose. It names one stored upload.
+1. `run_id = sha256(canonical_json([sweep_id, cell_key, repeat_index]))`, where `cell_key`
+   is the hash of the canonical config. It names the planned run. Hashing a JSON array keeps
+   the parts from running into each other.
+2. `attempt_id = sha256(canonical_json([run_id, attempt, results_sha256, logs_sha256]))`.
+   Canonical JSON has sorted keys, no insignificant whitespace, UTF-8. Timestamps are excluded
+   on purpose. It names one stored upload. `run_id` is part of it so that two repeats with
+   byte-identical artifacts (possible with a deterministic mock server) stay two runs instead
+   of colliding into one; the config is covered through `cell_key`.
 3. `event_id = sha256(event_type + ":" + attempt_id)`, so one attempt can later carry other
    event types with their own ids.
 4. Every attempt is stored. The attempt with the highest `attempt` number is canonical for

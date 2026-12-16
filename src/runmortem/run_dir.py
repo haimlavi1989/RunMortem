@@ -2,7 +2,8 @@
 
 A run directory is what the bench runner leaves behind:
 
-    run.json      manifest written by the runner: status, finished_at, config, metrics
+    run.json      manifest written by the runner: the run's place in the sweep plan (sweep_id,
+                  repeat_index, attempt), status, finished_at, config, metrics
     results.json  raw output of the benchmark client, kept verbatim
     server.log    log of the inference server during the run
 
@@ -25,6 +26,10 @@ SERVER_LOG = "server.log"
 class RunManifest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # The sweep runner owns these and persists the attempt counter before starting a cell.
+    sweep_id: str
+    repeat_index: int
+    attempt: int
     status: Literal["succeeded", "failed"]
     finished_at: AwareDatetime
     error_message: str | None = None
@@ -41,6 +46,9 @@ def load_event(run_dir: Path) -> RunCompleted:
     manifest = RunManifest.model_validate_json((run_dir / MANIFEST).read_text(encoding="utf-8"))
     results = run_dir / RESULTS
     return RunCompleted.build(
+        sweep_id=manifest.sweep_id,
+        repeat_index=manifest.repeat_index,
+        attempt=manifest.attempt,
         occurred_at=manifest.finished_at,
         status=manifest.status,
         error_message=manifest.error_message,

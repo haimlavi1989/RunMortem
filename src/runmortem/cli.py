@@ -22,7 +22,10 @@ def _publish(args: argparse.Namespace) -> int:
     settings = get_settings()
     event = load_event(args.run_dir)
     message_id = pubsub.publish_run_completed(settings, event)
-    print(f"published run_id={event.run_id} event_id={event.event_id} message_id={message_id}")
+    print(
+        f"published run_id={event.run_id} attempt={event.attempt} "
+        f"attempt_id={event.attempt_id} message_id={message_id}"
+    )
     return 0
 
 
