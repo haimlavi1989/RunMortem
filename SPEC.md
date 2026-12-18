@@ -97,7 +97,8 @@ examples/          sample run directories
 
 ## Code style
 
-Ruff (line length 100, bugbear and bandit rules) and mypy strict. Contracts are frozen
+Ruff with the rules in `ruff.toml` (line length 100), run on every commit by pre-commit,
+and mypy strict. Contracts are frozen
 Pydantic models that reject unknown fields. Comments say why, not what:
 
 ```python
