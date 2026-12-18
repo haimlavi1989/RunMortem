@@ -1,0 +1,28 @@
+# Ruff config: defaults + bugbear, imports, pyupgrade, simplify,
+# plus rules that catch hidden or silenced errors.
+target-version = "py311"
+line-length = 100
+
+[lint]
+select = [
+  "E4", "E7", "E9", "F",  # Ruff defaults (pyflakes + core pycodestyle); E722 = bare except
+  "B",                    # flake8-bugbear: B006 mutable default, B008, B904 raise-from, B023, B905
+  "BLE",                  # BLE001: except Exception / BaseException
+  "S110", "S112",         # try-except-pass / try-except-continue (silenced errors)
+  "TRY203", "TRY300", "TRY400",  # useless try-except, try-else, logging.error -> logging.exception
+  "RUF006", "RUF012", "RUF100",  # dangling asyncio task, mutable class default, unused noqa
+  "I",                    # isort
+  "UP",                   # pyupgrade
+  "SIM",                  # flake8-simplify
+]
+
+ignore = [
+  "SIM105",  # would "fix" try-except-pass into contextlib.suppress, which still hides the error
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S", "BLE"]
+
+# If you use FastAPI, uncomment so Depends(...) defaults are not flagged by B008:
+# [lint.flake8-bugbear]
+# extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]
