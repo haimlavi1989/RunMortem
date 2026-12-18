@@ -1,7 +1,7 @@
 # Only fast checks run on commit. Tests belong in pre-push or CI.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.4  # run `pre-commit autoupdate` to get the newest
+    rev: v0.17.8  # run `pre-commit autoupdate` to get the newest
     hooks:
       - id: ruff-check      # linter first, because --fix can change code
         args: [--fix]
